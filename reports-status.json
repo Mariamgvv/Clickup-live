@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T11:25:51.661853+00:00",
+  "generated_at": "2026-12-18T16:54:43.340203+00:00",
   "sources": {
     "slack_items": 148,
     "team_board": 62,
@@ -9,15 +9,15 @@
   "two_week": {
     "from": "2026-12-07",
     "to": "2026-12-20",
-    "done": 4,
-    "open": 16,
+    "done": 6,
+    "open": 14,
     "waiting_for_matt": 0,
     "paused": 26
   },
   "monthly": {
     "from": "2026-11-23",
     "to": "2026-12-20",
-    "done": 30,
+    "done": 32,
     "new": 58
   }
 }
