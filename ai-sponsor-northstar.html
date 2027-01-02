@@ -699,7 +699,7 @@ function render(d) {
   drawWho(d.breakdowns);
   drawMessages(d.breakdowns);
   drawWow(d.weekOverWeek);
-  drawMoney(d.revenue, d.paidFunnel);
+  drawMoney(d.revenue, d.paidFunnel, d);
   drawAiCost(d.aiCost);
   drawGroups(d.usageByGroup);
   drawSteps(d.steps);
@@ -735,7 +735,8 @@ function drawGlance(d) {
     ['🔥', 'Days showed up', num(w.daysShowedUp ? w.daysShowedUp.now : (d.thisWeek || {}).daysPeopleShowedUp), w.daysShowedUp ? delta(w.daysShowedUp) : 'this week'],
     ['💳', 'Paying', num(paying), 'live plans in Stripe'],
     ['⏳', 'In free trial', num(trial), 'card given, not charged yet'],
-    ['🚪', 'Cancelled', num(ns.cancellations), 'trial or plan, since launch'],
+    ['🚪', 'People who left', num(ns.cancellations), ns.notLosses && ns.notLosses.total
+      ? `since launch · ${num(ns.notLosses.total)} more plans we ended ourselves` : 'ended a trial or plan, since launch'],
     ['💵', 'Billing now', mrr === null ? '—' : '$' + mrr.toFixed(2), 'a month, today\'s plans', 'money'],
   ];
   el.innerHTML = tiles.map(([icon, k, v, n, cls]) =>
@@ -959,7 +960,7 @@ function drawForecast(d) {
       <b>Conversion:</b> ${pct(trialShare)} of everyone so far started a paid trial and ${pct(keepRate)} of the ${f.resolved || 0} finished trials kept paying, so about ${(payShare * 100).toFixed(1)}% of new people end up paying.<br>
       <b>Retention:</b> ${(f.cancelled || 0) <= 3
         ? `no real paying customer has cancelled yet. Of the ${f.cancelled || 0} cancellations, the rest came inside the free trial and one was a refund after a billing mistake (5 Oct), and all are already in the conversion rate. With ${paying} paying there is no monthly churn to measure, so none is taken off.`
-        : `${f.cancelled} people have cancelled so far. Cancellations after paying are not taken off, so read the forecast as the most it could be.`}<br>
+        : `${f.cancelled} people have left so far${f.leftAfterPaying ? `, ${f.leftAfterPaying} of them after paying` : ''}. Cancellations after paying are not taken off, so read the forecast as the most it could be.`}<br>
       Same conversion is assumed at $15, which is unlikely; a higher price usually converts fewer. ARR is MRR &times; 12: a run rate if everyone keeps paying, not money collected.</div>
     <div class="rv-warn">Rough: built on only ${f.resolved || 0} finished trials, and most people so far joined free on a beta or group code.</div>`;
 }
@@ -1166,7 +1167,7 @@ function drawAiCost(c) {
       <div class="mn-n">test runs ${usd(L.testing)} · team accounts ${usd(L.team)}</div></div>`;
 }
 
-function drawMoney(r, f) {
+function drawMoney(r, f, d) {
   const moneyCard = document.getElementById('card-money');
   const funnelCard = document.getElementById('card-funnel');
 
@@ -1208,7 +1209,7 @@ function drawMoney(r, f) {
     document.getElementById('money-body').innerHTML = `
       <div class="mn"><div class="mn-k">Collected all time</div>
         <div class="mn-v fig${z(r.collectedAllTime)}">${usd(r.collectedAllTime)}</div>
-        <div class="mn-n">${r.payments} payment${r.payments === 1 ? '' : 's'}${due ? ' · first due ' + esc(due) : ''}</div></div>
+        <div class="mn-n">${r.payments} payment${r.payments === 1 ? '' : 's'}${r.refunds ? ` · ${r.refunds} refunded, left out` : ''}${due ? ' · first due ' + esc(due) : ''}</div></div>
       <div class="mn"><div class="mn-k">This week</div>
         <div class="mn-v fig${z(r.collectedLast7d)}">${usd(r.collectedLast7d)}</div>
         <div class="mn-n">last 7 days</div></div>
@@ -1237,17 +1238,27 @@ function drawMoney(r, f) {
     `<div class="fn-item"><span class="fn-dot" style="background:${colour}"></span>
        <span class="fn-n fig">${n}</span> ${esc(label)}${note ? ' · ' + esc(note) : ''}</div>`;
 
+  /* Plans the team ended are shown apart, never as people leaving
+     (Mariam, 2 Jan 2027: 12 "cancelled" was 7 people who left and 5 of ours). */
+  const nl = (d.northStar && d.northStar.notLosses) || null;
+  const notLossLine = nl && nl.total
+    ? `<div class="fn-empty" style="margin-top:10px">Not counted above: ${nl.total} plan${nl.total === 1 ? '' : 's'} we ended ourselves (${[
+        nl.movedToFree && nl.movedToFree + ' moved to free access',
+        nl.duplicate && nl.duplicate + ' double checkout',
+        nl.byTeam && nl.byTeam + ' closed by the team',
+      ].filter(Boolean).join(', ')}).</div>` : '';
+
   document.getElementById('funnel-body').innerHTML = `
     <div class="fn-bar">${seg('fn-trial', f.stillInTrial)}${seg('fn-conv', f.converted)}${seg('fn-drop', f.cancelled)}</div>
     <div class="fn-key">
       ${key('var(--blue)', 'still in their free month', f.stillInTrial)}
-      ${key('#1A7A4A', 'converted', f.converted, f.conversionPct !== null
-          ? f.conversionPct + '% of finished trials'
+      ${key('#1A7A4A', 'paying now', f.converted, f.conversionPct !== null
+          ? Math.round(f.conversionPct) + '% of the ' + f.resolved + ' finished trials'
           : !f.resolved ? 'no trial has finished yet'
           : 'too few finished to call a rate')}
-      ${key('#C0392B', 'dropped off', f.cancelled)}
-    </div>
-    <div class="fn-empty" style="margin-top:10px">${f.cardsCaptured} card${f.cardsCaptured === 1 ? '' : 's'} captured in total. A captured card is not a sale.</div>`;
+      ${key('#C0392B', 'left', f.cancelled, f.leftAfterPaying ? f.leftAfterPaying + ' of them after paying' : '')}
+    </div>${notLossLine}
+    <div class="fn-empty" style="margin-top:10px">${f.cardsCaptured} card${f.cardsCaptured === 1 ? '' : 's'} captured in total${f.everPaid ? `, and ${f.everPaid} of the ${f.resolved} finished trials paid at least once` : ''}. A captured card is not a sale.</div>`;
 
   const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   requestAnimationFrame(() => {
